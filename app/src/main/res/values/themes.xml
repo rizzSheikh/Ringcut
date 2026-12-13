@@ -2,4 +2,5 @@
 <resources>
 
     <style name="Theme.RingCut" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.RingCut.Popup" parent="android:Theme.Material.Light.Dialog.NoActionBar" />
 </resources>

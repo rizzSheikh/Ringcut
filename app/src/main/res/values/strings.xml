@@ -59,6 +59,9 @@
     <string name="default_ringtone_name">%s ringtone</string>
     <string name="preview_failed">Couldn’t play this song.</string>
 
+    <string name="trim_music">Trim music</string>
+    <string name="channel_saving">Saving ringtones</string>
+
     <string name="symbol_error" translatable="false">!</string>
     <string name="symbol_done" translatable="false">✓</string>
     <string name="symbol_minus" translatable="false">−</string>

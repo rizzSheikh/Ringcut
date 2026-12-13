@@ -19,14 +19,14 @@ import com.droid.ringcut.feature.result.navigation.navigateToResult
 import com.droid.ringcut.feature.result.navigation.resultDestination
 
 @Composable
-fun RingCutNavHost() {
+fun RingCutNavHost(pickSong: Boolean = false) {
     Surface(Modifier.fillMaxSize()) {
         val nav = rememberNavController()
         // Home is always a fresh, single entry at the bottom of the stack.
         fun goHome(error: HomeError? = null) =
             nav.navigateToHome(error) { popUpTo<HomeDestination> { inclusive = true } }
 
-        NavHost(nav, startDestination = HomeDestination()) {
+        NavHost(nav, startDestination = HomeDestination(pickSong = pickSong)) {
             homeDestination(onSongPicked = { nav.navigateToEditor(it) })
             editorDestination(
                 onDone = { fileName, durationMs, outcome ->

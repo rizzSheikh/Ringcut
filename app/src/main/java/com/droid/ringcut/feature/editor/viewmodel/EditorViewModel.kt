@@ -10,6 +10,7 @@ import com.droid.ringcut.feature.editor.models.Song
 import com.droid.ringcut.feature.editor.models.cleanName
 import com.droid.ringcut.feature.editor.models.defaultName
 import com.droid.ringcut.feature.editor.repository.AudioCutter
+import com.droid.ringcut.feature.editor.repository.ExportNotifier
 import com.droid.ringcut.feature.editor.repository.LoadResult
 import com.droid.ringcut.feature.editor.repository.Preview
 import com.droid.ringcut.feature.editor.repository.RingtoneRepository
@@ -50,6 +51,7 @@ class EditorViewModel(
     private val cutter: AudioCutter,
     private val ringtones: RingtoneRepository,
     private val preview: Preview,
+    private val notifier: ExportNotifier,
     private val cacheDir: File,
     /** "%s ringtone", from strings.xml. */
     private val namePattern: String,
@@ -188,12 +190,14 @@ class EditorViewModel(
         _state.update { it.copy(savingPercent = 0, error = null) }
         val byDefault = cleanName(defaultName(song.name, namePattern), fallback = namePattern.format("").trim())
         val name = cleanName(state.value.name, fallback = byDefault)
+        notifier.progress(0)
         saveJob = viewModelScope.launch {
             val saved = try {
                 val temp = withContext(io) { File.createTempFile("cut", ".m4a", cacheDir) }
                 try {
                     cutter.cut(uri, selection.startMs, selection.endMs, temp) { percent ->
                         _state.update { it.copy(savingPercent = percent) }
+                        notifier.progress(percent)
                     }
                     ringtones.save(temp, name)
                 } finally {
@@ -201,8 +205,11 @@ class EditorViewModel(
                     viewModelScope.launch(NonCancellable + io) { temp.delete() }
                 }
             } catch (e: CancellationException) {
+                // Cancel, or the screen is gone.
+                notifier.clear()
                 throw e
             } catch (e: Exception) {
+                notifier.failed()
                 _state.update { it.copy(savingPercent = null, error = EditorError.SaveFailed) }
                 return@launch
             }
@@ -211,6 +218,7 @@ class EditorViewModel(
                 // The file is saved by now, so a late Cancel must not leave it unreported.
                 ringtones.canSetRingtone() -> withContext(NonCancellable) { finish(saved, ringtoneOutcome(saved)) }
                 else -> {
+                    notifier.done(saved.fileName, SaveOutcome.NotSet)
                     handle[PENDING_URI] = saved.uri
                     handle[PENDING_FILE] = saved.fileName
                     handle[PENDING_MS] = saved.durationMs
@@ -226,6 +234,7 @@ class EditorViewModel(
     private fun finish(saved: Saved, outcome: SaveOutcome) {
         if (finished) return
         finished = true
+        notifier.done(saved.fileName, outcome)
         handle.remove<String>(PENDING_URI)
         handle[IN_SETTINGS] = false
         _state.update { it.copy(askPermission = false) }

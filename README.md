@@ -7,8 +7,10 @@ Cut 1 to 40 seconds from a song on your phone and use it as your ringtone. Fully
 - Pick a song with the system file picker.
 - Trim it on a waveform, with handles or 0.1 s steps, and hear the selection.
 - Save it to `Ringtones/` as M4A, or also set it as the phone ringtone.
+- See the save's progress in a notification, then tap it to open the app.
+- Trim from a home-screen widget, or long-press the app icon and choose "Trim music": both open a pop-up over the home screen.
 
-Permissions: "Modify system settings" (only to set the ringtone) and, on Android 9 and older, storage (to save).
+Permissions: "Modify system settings" (only to set the ringtone), notifications on Android 13 and newer (optional) and, on Android 9 and older, storage (to save).
 
 ## Not checked yet
 

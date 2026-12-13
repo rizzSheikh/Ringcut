@@ -1,9 +1,13 @@
 package com.droid.ringcut
 
+import android.Manifest
 import android.app.Activity.RESULT_CANCELED
 import android.app.Activity.RESULT_OK
 import android.app.Instrumentation.ActivityResult
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
+import android.os.Build
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -54,6 +58,10 @@ class AppFlowTest {
     @Before
     fun rememberRingtone() {
         previousRingtone = ringtone()
+        // Otherwise the system dialog covers the app at the first save.
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     @After
@@ -64,7 +72,10 @@ class AppFlowTest {
         }
         context.contentResolver.delete(collection, "${Media.DISPLAY_NAME} LIKE ?", arrayOf("$name%"))
         dir.deleteRecursively()
+        notifications.cancelAll()
     }
+
+    private val notifications get() = context.getSystemService(NotificationManager::class.java)
 
     private fun ringtone() = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
 
@@ -148,6 +159,19 @@ class AppFlowTest {
         waitFor("Ringtone saved")
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor("Make your own ringtone")
+    }
+
+    @Test
+    fun save_posts_a_completed_notification_that_opens_the_app() {
+        openEditor()
+        tap("Save")
+        waitFor("Ringtone saved")
+        compose.waitUntil(5_000) {
+            notifications.activeNotifications.any {
+                it.notification.extras.getString(Notification.EXTRA_TITLE) == "Ringtone saved" &&
+                    it.notification.contentIntent != null
+            }
+        }
     }
 
     @Test

@@ -38,6 +38,7 @@ class EditorViewModelTest {
     private val cutter = FakeCutter()
     private val ringtones = FakeRingtones()
     private val preview = FakePreview()
+    private val notifier = FakeNotifier()
     private val handle = SavedStateHandle(mapOf("uri" to "content://song"))
     private val events = mutableListOf<EditorUiEvent>()
 
@@ -52,7 +53,7 @@ class EditorViewModelTest {
         io: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
     ): EditorViewModel {
         val viewModel = EditorViewModel(
-            handle, songs, cutter, ringtones, preview, cache.root, "%s ringtone",
+            handle, songs, cutter, ringtones, preview, notifier, cache.root, "%s ringtone",
             io = io,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
@@ -60,6 +61,31 @@ class EditorViewModelTest {
     }
 
     private fun done(outcome: SaveOutcome) = EditorUiEvent.Done("My Song ringtone.m4a", 30_000, outcome)
+
+    @Test
+    fun save_notifies_progress_then_done() = runTest {
+        viewModel().onAction(EditorUiAction.Save)
+        advanceUntilIdle()
+        assertEquals(listOf("progress 0", "done My Song ringtone.m4a Saved"), notifier.shown)
+    }
+
+    @Test
+    fun failed_save_notifies_failure() = runTest {
+        cutter.fails = true
+        viewModel().onAction(EditorUiAction.Save)
+        advanceUntilIdle()
+        assertEquals(listOf("progress 0", "failed"), notifier.shown)
+    }
+
+    @Test
+    fun cancelled_save_clears_the_notification() = runTest {
+        cutter.gate = CompletableDeferred()
+        val viewModel = viewModel()
+        viewModel.onAction(EditorUiAction.Save)
+        viewModel.onAction(EditorUiAction.Cancel)
+        advanceUntilIdle()
+        assertEquals(listOf("progress 0", "clear"), notifier.shown)
+    }
 
     @Test
     fun load_sets_default_selection_and_name() = runTest {

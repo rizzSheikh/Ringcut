@@ -1,6 +1,8 @@
 package com.droid.ringcut.feature.editor.viewmodel
 
+import com.droid.ringcut.feature.editor.models.SaveOutcome
 import com.droid.ringcut.feature.editor.models.Song
+import com.droid.ringcut.feature.editor.repository.ExportNotifier
 import com.droid.ringcut.feature.editor.repository.AudioCutter
 import com.droid.ringcut.feature.editor.repository.LoadResult
 import com.droid.ringcut.feature.editor.repository.Preview
@@ -90,5 +92,25 @@ class FakePreview : Preview {
 
     override fun release() {
         released = true
+    }
+}
+
+class FakeNotifier : ExportNotifier {
+    val shown = mutableListOf<String>()
+
+    override fun progress(percent: Int) {
+        shown += "progress $percent"
+    }
+
+    override fun done(fileName: String, outcome: SaveOutcome) {
+        shown += "done $fileName $outcome"
+    }
+
+    override fun failed() {
+        shown += "failed"
+    }
+
+    override fun clear() {
+        shown += "clear"
     }
 }

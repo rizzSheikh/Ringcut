@@ -93,6 +93,10 @@ internal fun EditorRoute(
             },
         )
     }
+    // Asked once per save; the save goes ahead whatever the answer.
+    val notifications = rememberLauncherForActivityResult(RequestPermission()) {
+        viewModel.onAction(if (setAfterGrant) EditorUiAction.SetAsRingtone else EditorUiAction.Save)
+    }
     fun onAction(action: EditorUiAction) {
         val saves = action == EditorUiAction.Save || action == EditorUiAction.SetAsRingtone
         when {
@@ -100,6 +104,10 @@ internal fun EditorRoute(
                 setAfterGrant = action == EditorUiAction.SetAsRingtone
                 askedAgain = false
                 storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            saves && needsNotificationPermission(context) -> {
+                setAfterGrant = action == EditorUiAction.SetAsRingtone
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             action == EditorUiAction.AllowAccess -> {
                 askedAgain = true
@@ -119,3 +127,7 @@ internal fun EditorRoute(
 private fun needsStoragePermission(context: Context) =
     Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
         context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+
+private fun needsNotificationPermission(context: Context) =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
