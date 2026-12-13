@@ -56,7 +56,7 @@ fun EditorScreen(state: EditorUiState, onAction: (EditorUiAction) -> Unit, modif
             state.error != null -> {
                 val storage = state.error == EditorError.StorageDenied
                 StatusMessage(
-                    symbol = "!",
+                    symbol = stringResource(R.string.symbol_error),
                     title = stringResource(if (storage) R.string.storage_title else R.string.save_failed_title),
                     body = stringResource(if (storage) R.string.storage_body else R.string.save_failed_body),
                     isError = true,

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.droid.ringcut.R
 import com.droid.ringcut.feature.editor.models.OpenError
 import com.droid.ringcut.feature.editor.models.SaveOutcome
 import com.droid.ringcut.feature.editor.ui.EditorScreen
@@ -59,6 +61,8 @@ internal fun EditorRoute(
                     viewModel.returnedFromSettings()
                 }
                 EditorUiEvent.Leave -> back()
+                EditorUiEvent.PreviewFailed ->
+                    Toast.makeText(context, R.string.preview_failed, Toast.LENGTH_SHORT).show()
             }
         }
     }

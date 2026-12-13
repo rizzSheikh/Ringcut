@@ -43,7 +43,7 @@ fun ResultScreen(
             }
         },
     ) {
-        StatusMessage(symbol = "✓", title = stringResource(title), body = body)
+        StatusMessage(symbol = stringResource(R.string.symbol_done), title = stringResource(title), body = body)
     }
 }
 

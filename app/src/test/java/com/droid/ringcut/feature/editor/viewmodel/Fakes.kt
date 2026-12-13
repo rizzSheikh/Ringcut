@@ -8,13 +8,25 @@ import com.droid.ringcut.feature.editor.repository.RingtoneRepository
 import com.droid.ringcut.feature.editor.repository.Saved
 import com.droid.ringcut.feature.editor.repository.SongRepository
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 
 fun song(durationMs: Long = 225_000) = Song("content://song", "My Song.mp3", durationMs, listOf(1f))
 
 class FakeSongs(var result: LoadResult = LoadResult.Loaded(song())) : SongRepository {
-    override suspend fun load(uri: String, onProgress: (Int) -> Unit) = result
+    /** When set, load() waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+    val released = mutableListOf<String>()
+
+    override suspend fun load(uri: String, onProgress: (Int) -> Unit): LoadResult {
+        gate?.await()
+        return result
+    }
+
+    override fun release(uri: String) {
+        released += uri
+    }
 }
 
 class FakeCutter : AudioCutter {
@@ -38,20 +50,29 @@ class FakeRingtones : RingtoneRepository {
     val set = mutableListOf<String>()
     var allowed = true
 
+    /** When set, setRingtone() waits for it. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    /** Run as save() is about to return. */
+    var onSaved: () -> Unit = {}
+
     override suspend fun save(source: File, name: String): Saved {
         saved += name
+        onSaved()
         return Saved("content://saved/${saved.size}", "$name.m4a", 30_000)
     }
 
     override fun canSetRingtone() = allowed
 
     override suspend fun setRingtone(uri: String): Boolean {
+        gate?.await()
         set += uri
         return true
     }
 }
 
 class FakePreview : Preview {
+    override val errors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val isPlaying = MutableStateFlow(false)
     var played: Pair<Long, Long>? = null
     var released = false

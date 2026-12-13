@@ -8,4 +8,5 @@ sealed interface EditorUiEvent {
     data class OpenFailed(val error: OpenError) : EditorUiEvent
     data object OpenSettings : EditorUiEvent
     data object Leave : EditorUiEvent
+    data object PreviewFailed : EditorUiEvent
 }

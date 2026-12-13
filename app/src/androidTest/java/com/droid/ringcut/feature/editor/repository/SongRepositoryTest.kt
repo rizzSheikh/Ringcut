@@ -51,6 +51,32 @@ class SongRepositoryTest {
     }
 
     @Test
+    fun wav_of_other_bit_depths_loads() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val failed = listOf("U8.wav", "S24LE.wav", "S32LE.wav").mapNotNull { name ->
+            val source = File(dir, name).apply { outputStream().use { o -> assets.open("wav/$name").use { it.copyTo(o) } } }
+            val result = load(source)
+            val song = (result as? LoadResult.Loaded)?.song
+            if (song != null && song.durationMs in 2_900..3_100 && song.peaks.max() > 0.5f) null else "$name: $result"
+        }
+        assertEquals(emptyList<String>(), failed)
+    }
+
+    // They cannot be sought in exactly, so a cut would fail or take the wrong part.
+    @Test
+    fun raw_aac_and_amr_are_refused() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        fun asset(name: String) = assets.open("long/$name").use { it.readBytes() }
+        val aac = asset("quiet-loud-quiet.aac")
+        // An ID3 tag of 3 bytes in front, as some taggers write.
+        val tagged = "ID3".toByteArray() + byteArrayOf(4, 0, 0, 0, 0, 0, 3, 0, 0, 0) + aac
+
+        assertEquals(LoadResult.CantOpen, load(file("song.aac", aac)))
+        assertEquals(LoadResult.CantOpen, load(file("tagged.aac", tagged)))
+        assertEquals(LoadResult.CantOpen, load(file("song.amr", asset("header-only.amr"))))
+    }
+
+    @Test
     fun garbage_cannot_be_opened() {
         assertEquals(LoadResult.CantOpen, load(file("noise.mp3", Random(1).nextBytes(10_000))))
     }

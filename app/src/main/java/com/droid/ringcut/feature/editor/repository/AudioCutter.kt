@@ -30,6 +30,9 @@ import kotlinx.coroutines.withContext
 private const val MAX_CLIP_MS = 39_900L
 private const val MAX_OUTPUT_MS = 40_100L
 
+/** Where to end a second cut after the first came out [overMs] too long; at least 1 s after [startMs]. */
+internal fun shorterEnd(startMs: Long, endMs: Long, overMs: Long): Long = maxOf(startMs + 1_000, endMs - overMs - 200)
+
 interface AudioCutter {
     /** Writes the part of [uri] to [out] as M4A. Throws on failure; no file is left behind. */
     suspend fun cut(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit)
@@ -45,7 +48,7 @@ class TransformerCutter(private val context: Context) : AudioCutter {
             val over = withContext(Dispatchers.IO) { durationMs(out) } - MAX_OUTPUT_MS
             // Rare: the estimate of where an MP3 without a seek table ends was far off. Cut shorter.
             // The bar stays where it is: a second pass must not start it over.
-            if (over > 0) export(uri, startMs, end - over - 200, out) {}
+            if (over > 0) export(uri, startMs, shorterEnd(startMs, end, over), out) {}
         } catch (t: Throwable) {
             out.delete()
             throw t

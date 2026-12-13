@@ -83,6 +83,7 @@ class EditorViewModel(
         }
         loadJob = viewModelScope.launch { load() }
         viewModelScope.launch { followPreview() }
+        viewModelScope.launch { preview.errors.collect { _events.trySend(EditorUiEvent.PreviewFailed) } }
     }
 
     fun onAction(a: EditorUiAction) {
@@ -129,6 +130,8 @@ class EditorViewModel(
                 LoadResult.TooLarge -> OpenError.TooLarge
                 is LoadResult.Loaded -> OpenError.TooShort
             }
+            // The settings answer reports the saved file itself.
+            if (finished || settingJob?.isActive == true) return
             // A file already saved is still reported, even if the song is now unreadable.
             pending?.let { finish(it, SaveOutcome.NotSet) } ?: _events.trySend(EditorUiEvent.OpenFailed(error))
             return
@@ -194,7 +197,8 @@ class EditorViewModel(
                     }
                     ringtones.save(temp, name)
                 } finally {
-                    withContext(NonCancellable + io) { temp.delete() }
+                    // Not waited for: a Cancel landing during a wait would lose the file just saved.
+                    viewModelScope.launch(NonCancellable + io) { temp.delete() }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -220,6 +224,7 @@ class EditorViewModel(
         if (ringtones.canSetRingtone() && ringtones.setRingtone(saved.uri)) SaveOutcome.RingtoneSet else SaveOutcome.NotSet
 
     private fun finish(saved: Saved, outcome: SaveOutcome) {
+        if (finished) return
         finished = true
         handle.remove<String>(PENDING_URI)
         handle[IN_SETTINGS] = false
@@ -248,5 +253,8 @@ class EditorViewModel(
         }
     }
 
-    override fun onCleared() = preview.release()
+    override fun onCleared() {
+        preview.release()
+        songs.release(uri)
+    }
 }

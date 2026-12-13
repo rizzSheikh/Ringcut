@@ -1,6 +1,10 @@
 package com.droid.ringcut.feature.editor.viewmodel
 
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import androidx.lifecycle.ViewModelStore
 import com.droid.ringcut.feature.editor.models.OpenError
 import com.droid.ringcut.feature.editor.models.SaveOutcome
 import com.droid.ringcut.feature.editor.repository.LoadResult
@@ -43,10 +47,13 @@ class EditorViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(handle: SavedStateHandle = this@EditorViewModelTest.handle): EditorViewModel {
+    private fun TestScope.viewModel(
+        handle: SavedStateHandle = this@EditorViewModelTest.handle,
+        io: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
+    ): EditorViewModel {
         val viewModel = EditorViewModel(
             handle, songs, cutter, ringtones, preview, cache.root, "%s ringtone",
-            io = UnconfinedTestDispatcher(testScheduler),
+            io = io,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
@@ -292,5 +299,55 @@ class EditorViewModelTest {
         ringtones.allowed = false
         viewModel().onAction(EditorUiAction.SetAsRingtone)
         assertTrue(viewModel().state.value.askPermission)
+    }
+
+    @Test
+    fun unreadable_song_and_settings_answer_together_report_once() = runTest {
+        ringtones.allowed = false
+        val first = viewModel()
+        first.onAction(EditorUiAction.SetAsRingtone)
+        first.onAction(EditorUiAction.OpenSettings)
+        events.clear()
+
+        // The process died in Settings and the song cannot be read any more.
+        ringtones.allowed = true
+        ringtones.gate = CompletableDeferred()
+        songs.result = LoadResult.CantOpen
+        songs.gate = CompletableDeferred()
+        val restored = viewModel()
+        restored.returnedFromSettings()
+        songs.gate!!.complete(Unit)
+        ringtones.gate!!.complete(Unit)
+
+        assertEquals(listOf<EditorUiEvent>(done(SaveOutcome.RingtoneSet)), events)
+    }
+
+    @Test
+    fun cancel_as_the_save_completes_still_reports_the_file() = runTest {
+        // Its own dispatcher, so deleting the temp file really changes thread.
+        val viewModel = viewModel(io = StandardTestDispatcher(testScheduler))
+        ringtones.onSaved = { viewModel.onAction(EditorUiAction.Cancel) }
+        viewModel.onAction(EditorUiAction.Save)
+        advanceUntilIdle()
+
+        assertEquals(listOf<EditorUiEvent>(done(SaveOutcome.Saved)), events)
+        assertFalse(cutter.files.single().exists())
+    }
+
+    @Test
+    fun a_preview_that_cannot_play_says_so() = runTest {
+        viewModel()
+        preview.errors.tryEmit(Unit)
+        assertEquals(listOf<EditorUiEvent>(EditorUiEvent.PreviewFailed), events)
+    }
+
+    @Test
+    fun leaving_the_editor_gives_up_access_to_the_song() = runTest {
+        val store = ViewModelStore()
+        store.put("editor", viewModel())
+        store.clear()
+
+        assertEquals(listOf("content://song"), songs.released)
+        assertTrue(preview.released)
     }
 }

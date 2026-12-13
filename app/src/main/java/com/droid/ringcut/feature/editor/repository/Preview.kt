@@ -5,16 +5,23 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Plays a part of a song. Call on the main thread. */
 interface Preview {
     val isPlaying: StateFlow<Boolean>
+
+    /** One item each time playback fails. */
+    val errors: Flow<Unit>
     fun play(uri: String, startMs: Long, endMs: Long)
 
     /** Where playback is in the song. */
@@ -26,6 +33,9 @@ interface Preview {
 class ExoPreview(private val context: Context) : Preview {
     private val playing = MutableStateFlow(false)
     override val isPlaying = playing.asStateFlow()
+
+    private val failures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val errors = failures.asSharedFlow()
 
     private var player: ExoPlayer? = null
     private var startMs = 0L
@@ -65,6 +75,10 @@ class ExoPreview(private val context: Context) : Preview {
         setAudioAttributes(attributes, /* handleAudioFocus = */ true)
         setHandleAudioBecomingNoisy(true)
         addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                failures.tryEmit(Unit)
+            }
+
             override fun onEvents(player: Player, events: Player.Events) {
                 playing.value = player.playWhenReady &&
                     (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
