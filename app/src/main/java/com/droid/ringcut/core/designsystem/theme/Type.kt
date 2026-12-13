@@ -2,33 +2,30 @@ package com.droid.ringcut.core.designsystem.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.droid.ringcut.R
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
+// Retro record-sleeve lettering (SIL OFL, see assets/licenses). It has one weight only.
+private val Righteous = FontFamily(Font(R.font.righteous))
+
+private fun TextStyle.music() = copy(fontFamily = Righteous, fontWeight = FontWeight.Normal)
+
+// Headings and buttons only; body text stays in the system font so it is easy to read.
+val Typography = Typography().run {
+    copy(
+        displayLarge = displayLarge.music(),
+        displayMedium = displayMedium.music(),
+        displaySmall = displaySmall.music(),
+        headlineLarge = headlineLarge.music(),
+        headlineMedium = headlineMedium.music(),
+        headlineSmall = headlineSmall.music(),
+        titleLarge = titleLarge.music(),
+        titleMedium = titleMedium.music(),
+        titleSmall = titleSmall.music(),
+        labelLarge = labelLarge.music(),
+        labelMedium = labelMedium.music(),
+        labelSmall = labelSmall.music(),
     )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
-)
+}
