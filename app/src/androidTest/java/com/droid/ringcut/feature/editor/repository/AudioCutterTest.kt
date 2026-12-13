@@ -1,0 +1,105 @@
+package com.droid.ringcut.feature.editor.repository
+
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.security.MessageDigest
+import kotlin.random.Random
+
+class AudioCutterTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dir = File(context.cacheDir, "cut-test").apply { mkdirs() }
+    private val cutter = TransformerCutter(context)
+    private val out = File(dir, "out.m4a")
+
+    @After
+    fun cleanUp() {
+        dir.deleteRecursively()
+    }
+
+    private fun cut(source: File, startMs: Long, endMs: Long, target: File = out) =
+        runBlocking { cutter.cut(Uri.fromFile(source).toString(), startMs, endMs, target) {} }
+
+    /** Duration in ms and MIME type of the first track. */
+    private fun inspect(file: File): Pair<Long, String?> {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.path)
+            val format = extractor.getTrackFormat(0)
+            return format.getLong(MediaFormat.KEY_DURATION) / 1000 to format.getString(MediaFormat.KEY_MIME)
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun hash(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+
+    @Test
+    fun cuts_selected_length() {
+        cut(wav(dir, 60.0), 5_000, 15_000)
+        val (ms, mime) = inspect(out)
+        assertTrue("$ms", ms in 9_900..10_100)
+        assertEquals("audio/mp4a-latm", mime)
+    }
+
+    @Test
+    fun forty_seconds_within_limit() {
+        cut(wav(dir, 60.0), 0, 40_000)
+        val (ms, _) = inspect(out)
+        assertTrue("$ms", ms in 39_900..40_100)
+    }
+
+    @Test
+    fun assets_cut() {
+        assetSongs(dir).forEach {
+            val target = File(dir, "${it.name}.cut.m4a")
+            cut(it, 0, 2_000, target)
+            val (ms, _) = inspect(target)
+            assertTrue("${it.name}: $ms", ms in 1_800..2_200)
+        }
+    }
+
+    @Test
+    fun source_is_unchanged() {
+        val source = wav(dir, 10.0)
+        val before = hash(source)
+        cut(source, 1_000, 5_000)
+        assertArrayEquals(before, hash(source))
+    }
+
+    @Test
+    fun bad_input_throws_and_leaves_no_file() {
+        val noise = File(dir, "noise.mp3").apply { writeBytes(Random(1).nextBytes(10_000)) }
+        val failure = runCatching { cut(noise, 0, 2_000) }
+        assertTrue(failure.isFailure)
+        assertFalse(out.exists())
+    }
+
+    @Test
+    fun cancel_leaves_no_file() {
+        val source = wav(dir, 60.0)
+        var finished = false
+        runBlocking {
+            val job = launch {
+                cutter.cut(Uri.fromFile(source).toString(), 0, 40_000, out) {}
+                finished = true
+            }
+            delay(150)
+            job.cancel()
+            job.join()
+        }
+        assertFalse("cut finished before the cancel", finished)
+        assertFalse(out.exists())
+    }
+}
