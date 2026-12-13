@@ -92,8 +92,7 @@ class RingtoneRepositoryTest {
 
     @Test
     fun rejects_too_long_and_leaves_no_row() {
-        val long = File(dir, "long.m4a")
-        runBlocking { TransformerCutter(context).cut(Uri.fromFile(wav(dir, 41.0)).toString(), 0, 41_000, long) {} }
+        val long = wav(dir, 41.0)
 
         assertTrue(runCatching { save(long) }.isFailure)
         assertEquals(emptyList<Uri>(), rows())

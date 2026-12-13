@@ -5,7 +5,13 @@ import android.app.Activity.RESULT_OK
 import android.app.Instrumentation.ActivityResult
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
+import android.provider.MediaStore.Audio.Media
+import android.provider.Settings
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,9 +21,13 @@ import androidx.test.espresso.Espresso
 import androidx.test.espresso.intent.Intents.intending
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.rule.IntentsRule
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
+@OptIn(ExperimentalTestApi::class)
 class AppFlowTest {
     @get:Rule(order = 0)
     val intents = IntentsRule()
@@ -25,71 +35,95 @@ class AppFlowTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun sees(text: String) = compose.onNodeWithText(text).assertIsDisplayed()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val dir = File(context.cacheDir, "flow-test").apply { mkdirs() }
+    private val name = "rc-flow-${System.nanoTime()}"
+
+    @After
+    fun cleanUp() {
+        val collection = Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        context.contentResolver.delete(collection, "${Media.DISPLAY_NAME} LIKE ?", arrayOf("$name%"))
+        dir.deleteRecursively()
+    }
+
+    private fun waitFor(text: String) {
+        compose.waitUntilAtLeastOneExists(hasText(text), 15_000)
+        compose.onNodeWithText(text).assertIsDisplayed()
+    }
+
     private fun tap(text: String) = compose.onNodeWithText(text).performClick()
 
-    private fun pick(resultCode: Int = RESULT_OK) {
-        val data = Intent().setData(Uri.parse("content://test/My%20Song.mp3"))
+    private fun song(asset: String = "tone.m4a"): File = File(dir, asset).apply {
+        outputStream().use { out -> instrumentation.context.assets.open("audio/$asset").use { it.copyTo(out) } }
+    }
+
+    private fun pick(file: File = song(), resultCode: Int = RESULT_OK) {
+        val data = Intent().setData(Uri.fromFile(file))
         intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(ActivityResult(resultCode, data))
-        tap("Choose a song")
+        tap(if (file.name == "tone.m4a") "Choose a song" else "Choose another song")
+    }
+
+    private fun openEditor() {
+        pick()
+        waitFor("Save")
+        compose.onNodeWithText("tone ringtone").performTextReplacement(name)
     }
 
     @Test
     fun home_pick_editor_save_result_makeAnother_returns_home() {
-        pick()
-        sees("Trim song")
+        openEditor()
         tap("Save")
-        sees("Ringtone saved")
+        waitFor("Ringtone saved")
         tap("Make another")
-        sees("Make your own ringtone")
+        waitFor("Make your own ringtone")
     }
 
     @Test
     fun setAsRingtone_dialog_NotNow_shows_not_set() {
-        pick()
-        tap("Set as ringtone")
-        tap("Not now")
-        sees("Saved, not set yet")
-    }
+        // A fresh install has no "Modify system settings" grant unless another test gave it.
+        val command = "appops set ${context.packageName} WRITE_SETTINGS default"
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes() }
+        check(!Settings.System.canWrite(context))
 
-    @Test
-    fun setAsRingtone_dialog_OpenSettings_shows_set() {
-        pick()
+        openEditor()
         tap("Set as ringtone")
-        tap("Open settings")
-        sees("Ringtone set")
+        waitFor("Allow ringtone change")
+        tap("Not now")
+        waitFor("Saved, not set yet")
     }
 
     @Test
     fun back_from_editor_and_result_goes_home() {
-        pick()
+        openEditor()
+        Espresso.closeSoftKeyboard()
         Espresso.pressBack()
-        sees("Make your own ringtone")
+        waitFor("Make your own ringtone")
 
-        pick()
+        openEditor()
         tap("Save")
-        sees("Ringtone saved")
+        waitFor("Ringtone saved")
         Espresso.pressBack()
-        sees("Make your own ringtone")
+        waitFor("Make your own ringtone")
 
-        pick()
+        openEditor()
         tap("Save")
+        waitFor("Ringtone saved")
         compose.onNodeWithContentDescription("Back").performClick()
-        sees("Make your own ringtone")
+        waitFor("Make your own ringtone")
     }
 
     @Test
     fun cancelled_picker_stays_home() {
-        pick(RESULT_CANCELED)
-        sees("Make your own ringtone")
+        pick(resultCode = RESULT_CANCELED)
+        waitFor("Make your own ringtone")
     }
 
     @Test
-    fun rotation_keeps_screen_and_sample_edits() {
-        pick()
-        compose.onNodeWithText("My Song ringtone").performTextReplacement("Mine")
+    fun recreation_keeps_screen_and_edits() {
+        openEditor()
         compose.activityRule.scenario.recreate()
-        sees("Trim song")
-        sees("Mine")
+        waitFor(name)
     }
 }

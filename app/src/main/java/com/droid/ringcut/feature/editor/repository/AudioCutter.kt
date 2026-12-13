@@ -11,6 +11,8 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -21,6 +23,10 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+// Encoders and MP3 seeking add up to a few tenths of a second, and a saved clip must stay within 40.1 s.
+private const val MAX_CLIP_MS = 39_900L
+private const val MAX_OUTPUT_MS = 40_100L
+
 interface AudioCutter {
     /** Writes the part of [uri] to [out] as M4A. Throws on failure; no file is left behind. */
     suspend fun cut(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit)
@@ -29,8 +35,31 @@ interface AudioCutter {
 @OptIn(UnstableApi::class)
 class TransformerCutter(private val context: Context) : AudioCutter {
 
+    override suspend fun cut(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit) {
+        val end = minOf(endMs, startMs + MAX_CLIP_MS)
+        export(uri, startMs, end, out, onProgress)
+        try {
+            val over = withContext(Dispatchers.IO) { durationMs(out) } - MAX_OUTPUT_MS
+            // Rare: the estimate of where an MP3 without a seek table ends was far off. Cut shorter.
+            if (over > 0) export(uri, startMs, end - over - 200, out, onProgress)
+        } catch (t: Throwable) {
+            out.delete()
+            throw t
+        }
+    }
+
+    private fun durationMs(file: File): Long {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.path)
+            return extractor.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION) / 1000
+        } finally {
+            extractor.release()
+        }
+    }
+
     // Transformer must be built, started, polled and cancelled on one thread.
-    override suspend fun cut(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit) =
+    private suspend fun export(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit) =
         withContext(Dispatchers.Main) {
             val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).build()
             val clip = MediaItem.ClippingConfiguration.Builder()
@@ -51,7 +80,7 @@ class TransformerCutter(private val context: Context) : AudioCutter {
                             }
                         }
                     }
-                    transformer.export(item, out.path)
+                    transformer.run(item, out.path)
                     poller.cancel()
                 }
             } catch (t: Throwable) {
@@ -61,7 +90,7 @@ class TransformerCutter(private val context: Context) : AudioCutter {
             }
         }
 
-    private suspend fun Transformer.export(item: EditedMediaItem, path: String) =
+    private suspend fun Transformer.run(item: EditedMediaItem, path: String) =
         suspendCancellableCoroutine { continuation ->
             addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) =

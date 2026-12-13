@@ -6,8 +6,8 @@ Cut up to 40 seconds from a song on your phone and use it as your ringtone. Full
 
 In development.
 
-- Works: all three screens and navigation between them, with sample data.
-- Not built yet: wiring loading, preview, cutting and saving into the editor.
+- Works: pick a song, trim with waveform and preview, save to Ringtones/, set as ringtone.
+- Not built yet: end-to-end release check.
 
 ## Build and test
 

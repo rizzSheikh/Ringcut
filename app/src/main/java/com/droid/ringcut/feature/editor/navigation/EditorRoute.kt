@@ -1,6 +1,23 @@
 package com.droid.ringcut.feature.editor.navigation
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +33,7 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 internal fun EditorRoute(
+    uri: String,
     onDone: (fileName: String, durationMs: Long, outcome: SaveOutcome) -> Unit,
     onOpenFailed: (OpenError) -> Unit,
     onBack: () -> Unit,
@@ -25,16 +43,61 @@ internal fun EditorRoute(
     val done by rememberUpdatedState(onDone)
     val openFailed by rememberUpdatedState(onOpenFailed)
     val back by rememberUpdatedState(onBack)
+    val context = LocalContext.current
+    val settings = rememberLauncherForActivityResult(StartActivityForResult()) { viewModel.returnedFromSettings() }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is EditorUiEvent.Done -> done(event.fileName, event.durationMs, event.outcome)
                 is EditorUiEvent.OpenFailed -> openFailed(event.error)
-                EditorUiEvent.OpenSettings -> Unit
+                EditorUiEvent.OpenSettings -> try {
+                    settings.launch(
+                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}")),
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    viewModel.returnedFromSettings()
+                }
                 EditorUiEvent.Leave -> back()
             }
         }
     }
+    // Keeps the song readable if the app is recreated after its process died.
+    LaunchedEffect(uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    // Before Android 10, saving needs the storage permission.
+    var setAfterGrant by rememberSaveable { mutableStateOf(false) }
+    val storage = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        viewModel.onAction(
+            when {
+                !granted -> EditorUiAction.StorageRefused
+                setAfterGrant -> EditorUiAction.SetAsRingtone
+                else -> EditorUiAction.Save
+            },
+        )
+    }
+    fun onAction(action: EditorUiAction) {
+        val saves = action == EditorUiAction.Save || action == EditorUiAction.SetAsRingtone
+        when {
+            saves && needsStoragePermission(context) -> {
+                setAfterGrant = action == EditorUiAction.SetAsRingtone
+                storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            action == EditorUiAction.AllowAccess -> storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            else -> viewModel.onAction(action)
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (viewModel.state.value.isPlaying) viewModel.onAction(EditorUiAction.TogglePlay)
+    }
     BackHandler { viewModel.onAction(EditorUiAction.Back) }
-    EditorScreen(state = state, onAction = viewModel::onAction)
+    EditorScreen(state = state, onAction = ::onAction)
 }
+
+private fun needsStoragePermission(context: Context) =
+    Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+        context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED

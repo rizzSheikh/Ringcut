@@ -61,6 +61,18 @@ class AudioCutterTest {
     }
 
     @Test
+    fun forty_seconds_of_mp3_stays_within_limit() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        for (name in listOf("cbr.mp3", "vbr.mp3")) {
+            val source = File(dir, name).apply { outputStream().use { o -> assets.open("long/$name").use { it.copyTo(o) } } }
+            val target = File(dir, "$name.m4a")
+            cut(source, 2_000, 42_000, target)
+            val (ms, _) = inspect(target)
+            assertTrue("$name: $ms", ms in 39_700..40_100)
+        }
+    }
+
+    @Test
     fun assets_cut() {
         assetSongs(dir).forEach {
             val target = File(dir, "${it.name}.cut.m4a")

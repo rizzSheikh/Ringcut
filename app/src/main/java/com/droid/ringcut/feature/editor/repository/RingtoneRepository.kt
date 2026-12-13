@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.annotation.RequiresApi
 import com.droid.ringcut.feature.editor.models.uniqueName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -40,8 +41,22 @@ interface RingtoneRepository {
 class MediaStoreRingtoneRepository(private val context: Context) : RingtoneRepository {
     private val resolver = context.contentResolver
 
-    override suspend fun save(source: File, name: String): Saved = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) savePending(source, name) else saveToFile(source, name)
+    override suspend fun save(source: File, name: String): Saved {
+        var saved: Saved? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    savePending(source, name)
+                } else {
+                    saveToFile(source, name)
+                }
+                result.also { saved = it }
+            }
+        } catch (e: CancellationException) {
+            // Cancelled after the file was published but before the caller got it.
+            saved?.let { withContext(NonCancellable) { resolver.delete(Uri.parse(it.uri), null, null) } }
+            throw e
+        }
     }
 
     override fun canSetRingtone(): Boolean = Settings.System.canWrite(context)

@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import com.droid.ringcut.feature.editor.models.Song
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,13 @@ import kotlin.math.abs
 private const val PEAKS = 200
 private const val WINDOW_US = 50_000L
 private const val TIMEOUT_US = 10_000L
+private const val STRIDE = 4
+
+/**
+ * MP3 frames given to the decoder at once. Each call to it costs milliseconds, and MP3 frames mark
+ * their own boundaries, so a decoder can split them again. Other formats go one at a time.
+ */
+private const val MP3_BATCH = 8
 
 /** 500 waits of [TIMEOUT_US] without any progress: the decoder is stuck. */
 private const val MAX_IDLE = 500
@@ -63,7 +71,15 @@ class MediaSongRepository(private val context: Context) : SongRepository {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: return LoadResult.CantOpen
             extractor.selectTrack(track)
-            val (windows, endUs) = decode(extractor, extractor.getTrackFormat(track), onProgress, job)
+            val format = extractor.getTrackFormat(track)
+            val batch = if (format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_MPEG) MP3_BATCH else 1
+            var decoded = decode(extractor, format, batch, onProgress, job)
+            if (batch > 1 && decoded.audioUs < decoded.lastSampleUs * 9 / 10) {
+                // This decoder dropped frames from the batches.
+                extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                decoded = decode(extractor, format, 1, onProgress, job)
+            }
+            val (windows, endUs) = decoded
             if (endUs == 0L) return LoadResult.Empty
             return LoadResult.Loaded(Song(uri.toString(), nameOf(uri), endUs / 1000, resample(windows)))
         } finally {
@@ -71,13 +87,16 @@ class MediaSongRepository(private val context: Context) : SongRepository {
         }
     }
 
-    /** The peak of every [WINDOW_US] of audio, and where the audio ends. */
+    /** The peak of every [WINDOW_US] of audio, where it ends, and how much came out against what went in. */
+    private data class Decoded(val windows: List<Float>, val endUs: Long, val audioUs: Long, val lastSampleUs: Long)
+
     private fun decode(
         extractor: MediaExtractor,
         format: MediaFormat,
+        batch: Int,
         onProgress: (Int) -> Unit,
         job: CoroutineContext,
-    ): Pair<List<Float>, Long> {
+    ): Decoded {
         val expectedUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         try {
@@ -90,21 +109,36 @@ class MediaSongRepository(private val context: Context) : SongRepository {
             var endUs = 0L
             var percent = -1
             var idle = 0
+            var audioUs = 0L
+            var lastSampleUs = 0L
             while (true) {
                 job.ensureActive()
-                if (!inputDone) {
-                    val input = codec.dequeueInputBuffer(TIMEOUT_US)
-                    if (input >= 0) {
-                        idle = 0
-                        val size = extractor.readSampleData(codec.getInputBuffer(input)!!, 0)
-                        if (size < 0) {
-                            codec.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            codec.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
-                        }
+                // Fill every free input first: waiting for output after each one makes decoding crawl.
+                while (!inputDone) {
+                    val input = codec.dequeueInputBuffer(0)
+                    if (input < 0) break
+                    idle = 0
+                    val target = codec.getInputBuffer(input)!!
+                    var size = extractor.readSampleData(target, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                        break
                     }
+                    val timeUs = extractor.sampleTime
+                    lastSampleUs = timeUs
+                    extractor.advance()
+                    var count = 1
+                    // sampleSize needs API 28.
+                    while (Build.VERSION.SDK_INT >= 28 && count < batch &&
+                        extractor.sampleSize in 1..(target.capacity() - size).toLong()
+                    ) {
+                        size += extractor.readSampleData(target, size)
+                        lastSampleUs = extractor.sampleTime
+                        extractor.advance()
+                        count++
+                    }
+                    codec.queueInputBuffer(input, 0, size, timeUs, 0)
                 }
                 val output = codec.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -114,7 +148,9 @@ class MediaSongRepository(private val context: Context) : SongRepository {
                     if (info.size > 0) {
                         val buffer = codec.getOutputBuffer(output)!!
                         buffer.position(info.offset).limit(info.offset + info.size)
-                        endUs = maxOf(endUs, addPeaks(windows, buffer, pcm, info.presentationTimeUs))
+                        val lengthUs = addPeaks(windows, buffer, pcm, info.presentationTimeUs)
+                        audioUs += lengthUs
+                        endUs = maxOf(endUs, info.presentationTimeUs + lengthUs)
                     }
                     codec.releaseOutputBuffer(output, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -129,13 +165,13 @@ class MediaSongRepository(private val context: Context) : SongRepository {
                     check(++idle < MAX_IDLE) { "Decoder stuck" }
                 }
             }
-            return windows to endUs
+            return Decoded(windows, endUs, audioUs, lastSampleUs)
         } finally {
             codec.release()
         }
     }
 
-    /** Adds the buffer's loudest samples to their windows and returns the time where it ends. */
+    /** Adds the buffer's loudest samples to their windows and returns the buffer's length. */
     private fun addPeaks(windows: ArrayList<Float>, buffer: ByteBuffer, format: MediaFormat, startUs: Long): Long {
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -145,22 +181,39 @@ class MediaSongRepository(private val context: Context) : SongRepository {
             AudioFormat.ENCODING_PCM_16BIT
         }
         val data = buffer.slice().order(ByteOrder.nativeOrder())
-        val floats = if (encoding == AudioFormat.ENCODING_PCM_FLOAT) data.asFloatBuffer() else null
-        val shorts = if (floats == null) data.asShortBuffer() else null
-        check(floats != null || encoding == AudioFormat.ENCODING_PCM_16BIT) { "PCM encoding $encoding" }
-        val frames = (floats?.remaining() ?: shorts!!.remaining()) / channels
-        for (frame in 0 until frames) {
-            var level = 0f
-            for (channel in 0 until channels) {
-                val index = frame * channels + channel
-                val value = floats?.get(index) ?: (shorts!!.get(index) / 32768f)
-                level = maxOf(level, abs(value))
-            }
-            val window = ((startUs + frame * 1_000_000L / rate) / WINDOW_US).toInt().coerceAtLeast(0)
-            while (windows.size <= window) windows.add(0f)
-            if (level > windows[window]) windows[window] = level
+        // Copied out in one go: reading a buffer sample by sample is many times slower.
+        val shorts: ShortArray?
+        val floats: FloatArray?
+        if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+            val view = data.asFloatBuffer()
+            floats = FloatArray(view.remaining()).also { view.get(it) }
+            shorts = null
+        } else {
+            check(encoding == AudioFormat.ENCODING_PCM_16BIT) { "PCM encoding $encoding" }
+            val view = data.asShortBuffer()
+            shorts = ShortArray(view.remaining()).also { view.get(it) }
+            floats = null
         }
-        return startUs + frames * 1_000_000L / rate
+        val frames = (shorts?.size ?: floats!!.size) / channels
+        var frame = 0
+        while (frame < frames) {
+            val timeUs = startUs + frame * 1_000_000L / rate
+            val window = (timeUs / WINDOW_US).toInt().coerceAtLeast(0)
+            val left = ((window + 1) * WINDOW_US - timeUs) * rate / 1_000_000
+            val end = minOf(frames.toLong(), frame + left.coerceAtLeast(1)).toInt()
+            while (windows.size <= window) windows.add(0f)
+            var level = windows[window]
+            // Every [STRIDE]th frame is enough to draw a waveform.
+            for (first in frame * channels until end * channels step channels * STRIDE) {
+                for (i in first until first + channels) {
+                    val value = abs(if (shorts != null) shorts[i] / 32768f else floats!![i])
+                    if (value > level) level = value
+                }
+            }
+            windows[window] = level
+            frame = end
+        }
+        return frames * 1_000_000L / rate
     }
 
     /** [PEAKS] levels scaled so the loudest is 1. */
