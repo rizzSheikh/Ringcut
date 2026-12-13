@@ -12,7 +12,6 @@ private val Righteous = FontFamily(Font(R.font.righteous))
 
 private fun TextStyle.music() = copy(fontFamily = Righteous, fontWeight = FontWeight.Normal)
 
-// Headings and buttons only; body text stays in the system font so it is easy to read.
 val Typography = Typography().run {
     copy(
         displayLarge = displayLarge.music(),
@@ -21,6 +20,9 @@ val Typography = Typography().run {
         headlineLarge = headlineLarge.music(),
         headlineMedium = headlineMedium.music(),
         headlineSmall = headlineSmall.music(),
+        bodyLarge = bodyLarge.music(),
+        bodyMedium = bodyMedium.music(),
+        bodySmall = bodySmall.music(),
         titleLarge = titleLarge.music(),
         titleMedium = titleMedium.music(),
         titleSmall = titleSmall.music(),
