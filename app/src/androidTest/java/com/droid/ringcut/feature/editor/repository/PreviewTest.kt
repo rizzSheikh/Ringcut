@@ -42,6 +42,22 @@ class PreviewTest {
         }
     }
 
+    // MP3 seeking is customised (MediaSources.kt), so preview from mid-song is checked on one too.
+    @Test
+    fun plays_a_part_from_the_middle_of_a_vbr_mp3() {
+        val file = File(dir, "quiet-loud-quiet.mp3")
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        file.outputStream().use { out -> assets.open("long/${file.name}").use { it.copyTo(out) } }
+        onMain {
+            preview.play(Uri.fromFile(file).toString(), 39_000, 41_000)
+            delay(1_000)
+            assertTrue(preview.isPlaying.value)
+            val position = preview.positionMs()
+            assertTrue("$position", position in 39_100..41_000)
+            withTimeout(4_000) { preview.isPlaying.first { !it } }
+        }
+    }
+
     @Test
     fun stop_reports_not_playing() {
         val uri = uri()
