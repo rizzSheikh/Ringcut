@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -14,6 +15,8 @@ private const val CHANNEL = "saving"
 private const val ID = 1
 // Android drops a progress notification left behind by a killed process.
 private const val STALE_MS = 60_000L
+// Android drops updates that come too fast, the final one included.
+private const val MIN_GAP_MS = 500L
 
 /** Shows how a save is going in the notification shade. */
 interface ExportNotifier {
@@ -26,13 +29,22 @@ interface ExportNotifier {
 class SystemExportNotifier(private val context: Context) : ExportNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun progress(percent: Int) = show(
-        builder(context.getString(R.string.saving_ringtone))
-            .setContentText(context.getString(R.string.percent, percent))
-            .setProgress(100, percent, false)
-            .setOngoing(true)
-            .setTimeoutAfter(STALE_MS),
-    )
+    private var lastPercent = 0
+    private var lastAt = 0L
+
+    override fun progress(percent: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (percent != 0 && (percent == lastPercent || now - lastAt < MIN_GAP_MS)) return
+        lastPercent = percent
+        lastAt = now
+        show(
+            builder(context.getString(R.string.saving_ringtone))
+                .setContentText(context.getString(R.string.percent, percent))
+                .setProgress(100, percent, false)
+                .setOngoing(true)
+                .setTimeoutAfter(STALE_MS),
+        )
+    }
 
     override fun done(fileName: String, outcome: SaveOutcome) {
         val title = when (outcome) {
