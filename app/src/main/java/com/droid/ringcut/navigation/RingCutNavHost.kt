@@ -34,7 +34,7 @@ fun RingCutNavHost() {
                     nav.navigateToResult(destination) { popUpTo<EditorDestination> { inclusive = true } }
                 },
                 onOpenFailed = { goHome(HomeError.valueOf(it.name)) },
-                onBack = { nav.popBackStack<HomeDestination>(inclusive = false) },
+                onBack = { goHome() },
             )
             resultDestination(onDone = { goHome() })
         }

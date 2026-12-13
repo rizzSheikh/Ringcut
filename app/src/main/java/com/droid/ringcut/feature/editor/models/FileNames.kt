@@ -3,7 +3,8 @@ package com.droid.ringcut.feature.editor.models
 private const val MAX_NAME = 80
 private const val FORBIDDEN = "\\/:*?\"<>|"
 
-fun defaultName(songFileName: String): String = "${songFileName.substringBeforeLast('.')} ringtone"
+/** The song's name without extension, put into [pattern] ("%s ringtone"). */
+fun defaultName(songFileName: String, pattern: String): String = pattern.format(songFileName.substringBeforeLast('.'))
 
 /** [input] as a safe file name without extension, or [fallback] if nothing is left. */
 fun cleanName(input: String, fallback: String): String {

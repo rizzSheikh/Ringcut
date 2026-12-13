@@ -35,7 +35,7 @@ interface RingtoneRepository {
     fun canSetRingtone(): Boolean
 
     /** True only if the phone's ringtone is now [uri]. */
-    fun setRingtone(uri: String): Boolean
+    suspend fun setRingtone(uri: String): Boolean
 }
 
 class MediaStoreRingtoneRepository(private val context: Context) : RingtoneRepository {
@@ -54,14 +54,16 @@ class MediaStoreRingtoneRepository(private val context: Context) : RingtoneRepos
             }
         } catch (e: CancellationException) {
             // Cancelled after the file was published but before the caller got it.
-            saved?.let { withContext(NonCancellable) { resolver.delete(Uri.parse(it.uri), null, null) } }
+            saved?.let { withContext(NonCancellable + Dispatchers.IO) { resolver.delete(Uri.parse(it.uri), null, null) } }
             throw e
         }
     }
 
     override fun canSetRingtone(): Boolean = Settings.System.canWrite(context)
 
-    override fun setRingtone(uri: String): Boolean = runCatching {
+    override suspend fun setRingtone(uri: String): Boolean = withContext(Dispatchers.IO) { set(uri) }
+
+    private fun set(uri: String): Boolean = runCatching {
         val wanted = Uri.parse(uri)
         RingtoneManager.setActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE, wanted)
         // The stored uri gains a title and may name the volume differently; the id identifies the row.
@@ -80,12 +82,21 @@ class MediaStoreRingtoneRepository(private val context: Context) : RingtoneRepos
         try {
             resolver.openOutputStream(uri)!!.use { copy(source, it) }
             val durationMs = verify(uri)
-            resolver.update(uri, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null)
+            publish(uri, name)
             return Saved(uri.toString(), displayName(uri) ?: "$name.m4a", durationMs)
         } catch (t: Throwable) {
             withContext(NonCancellable) { resolver.delete(uri, null, null) }
             throw t
         }
+    }
+
+    /** MediaStore numbers a taken name itself, but gives up after about 32; then a time stamp is added. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publish(uri: Uri, name: String) {
+        val values = ContentValues().apply { put(Media.IS_PENDING, 0) }
+        if (runCatching { resolver.update(uri, values, null, null) }.isSuccess) return
+        values.put(Media.DISPLAY_NAME, "$name ${System.currentTimeMillis()}.m4a")
+        resolver.update(uri, values, null, null)
     }
 
     // API 24–28: the file is written directly and then listed in MediaStore.

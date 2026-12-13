@@ -15,8 +15,12 @@ import com.droid.ringcut.feature.editor.repository.Preview
 import com.droid.ringcut.feature.editor.repository.RingtoneRepository
 import com.droid.ringcut.feature.editor.repository.Saved
 import com.droid.ringcut.feature.editor.repository.SongRepository
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +29,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlinx.coroutines.withContext
 
 // Saved across process death. "uri" is the navigation argument.
 private const val URI = "uri"
@@ -47,6 +51,9 @@ class EditorViewModel(
     private val ringtones: RingtoneRepository,
     private val preview: Preview,
     private val cacheDir: File,
+    /** "%s ringtone", from strings.xml. */
+    private val namePattern: String,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val uri: String = checkNotNull(handle[URI])
 
@@ -59,6 +66,7 @@ class EditorViewModel(
     private var song: Song? = null
     private var selection: Selection? = null
     private var saveJob: Job? = null
+    private var settingJob: Job? = null
     private var finished = false
     private val loadJob: Job
 
@@ -105,7 +113,9 @@ class EditorViewModel(
 
     /** Back from the "Modify system settings" screen, whatever the user did there. */
     fun returnedFromSettings() {
-        pending?.let { finish(it, ringtoneOutcome(it)) }
+        val saved = pending ?: return
+        if (settingJob?.isActive == true) return
+        settingJob = viewModelScope.launch { finish(saved, ringtoneOutcome(saved)) }
     }
 
     private suspend fun load() {
@@ -135,7 +145,7 @@ class EditorViewModel(
                 peaks = loaded.peaks,
                 startMs = restored.startMs,
                 endMs = restored.endMs,
-                name = handle[NAME] ?: defaultName(loaded.name),
+                name = handle[NAME] ?: defaultName(loaded.name, namePattern),
                 loadingPercent = null,
             )
         }
@@ -173,17 +183,18 @@ class EditorViewModel(
         handle[SET_REQUESTED] = setRingtone
         preview.stop()
         _state.update { it.copy(savingPercent = 0, error = null) }
-        val name = cleanName(state.value.name, fallback = cleanName(defaultName(song.name), fallback = "ringtone"))
+        val byDefault = cleanName(defaultName(song.name, namePattern), fallback = namePattern.format("").trim())
+        val name = cleanName(state.value.name, fallback = byDefault)
         saveJob = viewModelScope.launch {
             val saved = try {
-                val temp = File.createTempFile("cut", ".m4a", cacheDir)
+                val temp = withContext(io) { File.createTempFile("cut", ".m4a", cacheDir) }
                 try {
                     cutter.cut(uri, selection.startMs, selection.endMs, temp) { percent ->
                         _state.update { it.copy(savingPercent = percent) }
                     }
                     ringtones.save(temp, name)
                 } finally {
-                    temp.delete()
+                    withContext(NonCancellable + io) { temp.delete() }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -193,7 +204,8 @@ class EditorViewModel(
             }
             when {
                 !setRingtone -> finish(saved, SaveOutcome.Saved)
-                ringtones.canSetRingtone() -> finish(saved, ringtoneOutcome(saved))
+                // The file is saved by now, so a late Cancel must not leave it unreported.
+                ringtones.canSetRingtone() -> withContext(NonCancellable) { finish(saved, ringtoneOutcome(saved)) }
                 else -> {
                     handle[PENDING_URI] = saved.uri
                     handle[PENDING_FILE] = saved.fileName
@@ -204,7 +216,7 @@ class EditorViewModel(
         }
     }
 
-    private fun ringtoneOutcome(saved: Saved) =
+    private suspend fun ringtoneOutcome(saved: Saved) =
         if (ringtones.canSetRingtone() && ringtones.setRingtone(saved.uri)) SaveOutcome.RingtoneSet else SaveOutcome.NotSet
 
     private fun finish(saved: Saved, outcome: SaveOutcome) {

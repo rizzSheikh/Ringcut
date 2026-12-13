@@ -14,7 +14,11 @@ internal fun ResultRoute(destination: ResultDestination, onDone: () -> Unit) {
         durationMs = destination.durationMs,
         kind = destination.kind,
         onMakeAnother = onDone,
-        onOpenSoundSettings = { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) },
+        onOpenSoundSettings = {
+            // Some ROMs have no sound settings screen.
+            runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+                .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+        },
         onBack = onDone,
     )
 }

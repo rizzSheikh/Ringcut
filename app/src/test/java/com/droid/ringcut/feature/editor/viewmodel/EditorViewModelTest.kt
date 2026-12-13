@@ -44,7 +44,10 @@ class EditorViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.viewModel(handle: SavedStateHandle = this@EditorViewModelTest.handle): EditorViewModel {
-        val viewModel = EditorViewModel(handle, songs, cutter, ringtones, preview, cache.root)
+        val viewModel = EditorViewModel(
+            handle, songs, cutter, ringtones, preview, cache.root, "%s ringtone",
+            io = UnconfinedTestDispatcher(testScheduler),
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
         return viewModel
     }

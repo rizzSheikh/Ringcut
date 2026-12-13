@@ -204,6 +204,10 @@ class AppFlowTest {
         waitFor("Can’t open this file")
         pick(song(), button = "Choose another song")
         waitFor("Save")
+
+        // Leaving the good song must not bring the old error back.
+        Espresso.pressBack()
+        waitFor("Make your own ringtone")
     }
 
     @Test

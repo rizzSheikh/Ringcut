@@ -1,10 +1,12 @@
 package com.droid.ringcut.feature.editor.repository
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +56,8 @@ class ExoPreview(private val context: Context) : Preview {
         playing.value = false
     }
 
-    private fun newPlayer() = ExoPlayer.Builder(context).build().apply {
+    @OptIn(UnstableApi::class)
+    private fun newPlayer() = ExoPlayer.Builder(context, songSources(context)).build().apply {
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)

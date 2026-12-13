@@ -6,9 +6,9 @@ import org.junit.Test
 class FileNamesTest {
     @Test
     fun default_name_drops_the_extension() {
-        assertEquals("My Song ringtone", defaultName("My Song.mp3"))
-        assertEquals("track ringtone", defaultName("track"))
-        assertEquals("a.b ringtone", defaultName("a.b.flac"))
+        assertEquals("My Song ringtone", defaultName("My Song.mp3", "%s ringtone"))
+        assertEquals("track ringtone", defaultName("track", "%s ringtone"))
+        assertEquals("a.b ringtone", defaultName("a.b.flac", "%s ringtone"))
     }
 
     @Test

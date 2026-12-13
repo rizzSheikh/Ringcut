@@ -2,6 +2,7 @@ package com.droid.ringcut.feature.editor
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.droid.ringcut.core.designsystem.theme.RingCutTheme
 import com.droid.ringcut.feature.editor.ui.EditorScreen
 import com.droid.ringcut.feature.editor.viewmodel.EditorError
@@ -179,5 +181,19 @@ class EditorScreenTest {
         compose.onNodeWithText("My Song ringtone").performScrollTo().assertIsDisplayed()
         sees("Set as ringtone")
         sees("Save")
+    }
+
+    @Test
+    fun handles_are_not_mirrored_in_right_to_left_layouts() {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                RingCutTheme { EditorScreen(state = state, onAction = {}) }
+            }
+        }
+        fun left(handle: String) = compose.onNodeWithContentDescription(handle).fetchSemanticsNode().positionInRoot.x
+        val waveform = compose.onNodeWithContentDescription("Waveform").fetchSemanticsNode()
+        assertTrue(left("Start handle") < left("End handle"))
+        // 62 s of 225 s is in the left half.
+        assertTrue(left("Start handle") < waveform.positionInRoot.x + waveform.size.width / 2)
     }
 }

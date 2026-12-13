@@ -91,6 +91,13 @@ class RingtoneRepositoryTest {
     }
 
     @Test
+    fun the_same_name_can_be_saved_many_times() {
+        val source = tone()
+        val names = (1..36).map { save(source).fileName }
+        assertEquals(36, names.distinct().size)
+    }
+
+    @Test
     fun rejects_too_long_and_leaves_no_row() {
         val long = wav(dir, 41.0)
 
@@ -133,13 +140,13 @@ class RingtoneRepositoryTest {
         val saved = save(tone())
 
         assertTrue(repository.canSetRingtone())
-        assertTrue(repository.setRingtone(saved.uri))
+        assertTrue(runBlocking { repository.setRingtone(saved.uri) })
         val now = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
         assertEquals(Uri.parse(saved.uri).lastPathSegment, now?.lastPathSegment)
     }
 
     @Test
     fun setting_a_missing_ringtone_fails_without_crashing() {
-        assertFalse(repository.setRingtone("content://nowhere/1"))
+        assertFalse(runBlocking { repository.setRingtone("content://nowhere/1") })
     }
 }

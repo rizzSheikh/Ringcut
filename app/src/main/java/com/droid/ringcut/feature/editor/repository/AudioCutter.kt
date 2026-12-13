@@ -1,27 +1,30 @@
 package com.droid.ringcut.feature.editor.repository
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExoPlayerAssetLoader
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import android.media.MediaExtractor
-import android.media.MediaFormat
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 // Encoders and MP3 seeking add up to a few tenths of a second, and a saved clip must stay within 40.1 s.
 private const val MAX_CLIP_MS = 39_900L
@@ -41,7 +44,8 @@ class TransformerCutter(private val context: Context) : AudioCutter {
         try {
             val over = withContext(Dispatchers.IO) { durationMs(out) } - MAX_OUTPUT_MS
             // Rare: the estimate of where an MP3 without a seek table ends was far off. Cut shorter.
-            if (over > 0) export(uri, startMs, end - over - 200, out, onProgress)
+            // The bar stays where it is: a second pass must not start it over.
+            if (over > 0) export(uri, startMs, end - over - 200, out) {}
         } catch (t: Throwable) {
             out.delete()
             throw t
@@ -61,7 +65,16 @@ class TransformerCutter(private val context: Context) : AudioCutter {
     // Transformer must be built, started, polled and cancelled on one thread.
     private suspend fun export(uri: String, startMs: Long, endMs: Long, out: File, onProgress: (Int) -> Unit) =
         withContext(Dispatchers.Main) {
-            val transformer = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC).build()
+            val assets = ExoPlayerAssetLoader.Factory(
+                context,
+                DefaultDecoderFactory.Builder(context).build(),
+                Clock.DEFAULT,
+                songSources(context),
+            )
+            val transformer = Transformer.Builder(context)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setAssetLoaderFactory(assets)
+                .build()
             val clip = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(startMs)
                 .setEndPositionMs(endMs)

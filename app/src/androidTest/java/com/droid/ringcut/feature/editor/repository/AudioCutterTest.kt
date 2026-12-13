@@ -72,6 +72,20 @@ class AudioCutterTest {
         }
     }
 
+    // Lengths alone cannot show that the cut starts where the waveform says it does.
+    @Test
+    fun cut_starts_at_the_selected_time_in_a_vbr_mp3() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val source = File(dir, "quiet-loud-quiet.mp3")
+        source.outputStream().use { o -> assets.open("long/${source.name}").use { it.copyTo(o) } }
+        cut(source, 39_000, 41_000)
+
+        val result = runBlocking { MediaSongRepository(context).load(Uri.fromFile(out).toString()) {} }
+        val peaks = (result as LoadResult.Loaded).song.peaks
+        assertTrue("first half ${peaks.subList(0, 80).max()}", peaks.subList(0, 80).max() > 0.5f)
+        assertTrue("second half ${peaks.subList(120, 200).max()}", peaks.subList(120, 200).max() < 0.1f)
+    }
+
     @Test
     fun assets_cut() {
         assetSongs(dir).forEach {

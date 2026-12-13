@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.droid.ringcut.R
 import com.droid.ringcut.core.designsystem.theme.RingCutTheme
@@ -47,15 +50,18 @@ internal fun TrimContent(state: EditorUiState, onAction: (EditorUiAction) -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Waveform(
-            peaks = state.peaks,
-            durationMs = state.durationMs,
-            startMs = state.startMs,
-            endMs = state.endMs,
-            playheadMs = state.playheadMs,
-            onStartChange = { onAction(EditorUiAction.StartChanged(it)) },
-            onEndChange = { onAction(EditorUiAction.EndChanged(it)) },
-        )
+        // A timeline runs left to right in every language, and Waveform draws it that way.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Waveform(
+                peaks = state.peaks,
+                durationMs = state.durationMs,
+                startMs = state.startMs,
+                endMs = state.endMs,
+                playheadMs = state.playheadMs,
+                onStartChange = { onAction(EditorUiAction.StartChanged(it)) },
+                onEndChange = { onAction(EditorUiAction.EndChanged(it)) },
+            )
+        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,

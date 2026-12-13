@@ -9,19 +9,20 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.droid.ringcut.feature.editor.models.OpenError
 import com.droid.ringcut.feature.editor.models.SaveOutcome
@@ -70,7 +71,16 @@ internal fun EditorRoute(
 
     // Before Android 10, saving needs the storage permission.
     var setAfterGrant by rememberSaveable { mutableStateOf(false) }
+    var askedAgain by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
     val storage = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        // "Allow access" refused without a dialog: only the app's settings page can grant it now.
+        if (!granted && askedAgain &&
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE) == false
+        ) {
+            val page = Uri.parse("package:${context.packageName}")
+            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page)) }
+        }
         viewModel.onAction(
             when {
                 !granted -> EditorUiAction.StorageRefused
@@ -84,9 +94,13 @@ internal fun EditorRoute(
         when {
             saves && needsStoragePermission(context) -> {
                 setAfterGrant = action == EditorUiAction.SetAsRingtone
+                askedAgain = false
                 storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
-            action == EditorUiAction.AllowAccess -> storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            action == EditorUiAction.AllowAccess -> {
+                askedAgain = true
+                storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
             else -> viewModel.onAction(action)
         }
     }

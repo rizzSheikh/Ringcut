@@ -1,5 +1,6 @@
 package com.droid.ringcut.feature.editor
 
+import com.droid.ringcut.R
 import com.droid.ringcut.feature.editor.repository.AudioCutter
 import com.droid.ringcut.feature.editor.repository.ExoPreview
 import com.droid.ringcut.feature.editor.repository.MediaSongRepository
@@ -18,5 +19,15 @@ val editorModule = module {
     single<AudioCutter> { TransformerCutter(androidContext()) }
     single<RingtoneRepository> { MediaStoreRingtoneRepository(androidContext()) }
     factory<Preview> { ExoPreview(androidContext()) }
-    viewModel { EditorViewModel(get(), get(), get(), get(), get(), androidContext().cacheDir) }
+    viewModel {
+        EditorViewModel(
+            handle = get(),
+            songs = get(),
+            cutter = get(),
+            ringtones = get(),
+            preview = get(),
+            cacheDir = androidContext().cacheDir,
+            namePattern = androidContext().getString(R.string.default_ringtone_name),
+        )
+    }
 }

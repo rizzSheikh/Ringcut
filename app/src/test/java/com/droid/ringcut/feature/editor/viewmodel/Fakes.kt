@@ -45,7 +45,7 @@ class FakeRingtones : RingtoneRepository {
 
     override fun canSetRingtone() = allowed
 
-    override fun setRingtone(uri: String): Boolean {
+    override suspend fun setRingtone(uri: String): Boolean {
         set += uri
         return true
     }
