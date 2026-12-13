@@ -1,13 +1,19 @@
 # RingCut
 
-Cut up to 40 seconds from a song on your phone and use it as your ringtone. Fully offline: no internet permission, accounts, ads or trackers.
+Cut 1 to 40 seconds from a song on your phone and use it as your ringtone. Fully offline: no internet permission, accounts, ads or trackers. The original song is only ever read.
 
-## Status
+## What it does
 
-In development.
+- Pick a song with the system file picker.
+- Trim it on a waveform, with handles or 0.1 s steps, and hear the selection.
+- Save it to `Ringtones/` as M4A, or also set it as the phone ringtone.
 
-- Works: pick a song, trim with waveform and preview, save to Ringtones/, set as ringtone.
-- Not built yet: end-to-end release check.
+Permissions: "Modify system settings" (only to set the ringtone) and, on Android 9 and older, storage (to save).
+
+## Not checked yet
+
+- Android 7–9 (the older save path).
+- TalkBack on the trim handles, a real incoming call, dual-SIM phones.
 
 ## Build and test
 
@@ -15,5 +21,6 @@ In development.
 export JAVA_HOME=/snap/android-studio/current/jbr
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
-./gradlew connectedDebugAndroidTest   # needs a device; uninstalls the app afterwards
+./gradlew connectedDebugAndroidTest   # needs a device; changes the ringtone briefly, then restores it
+./gradlew assembleRelease             # unsigned; test it on a device after changing dependencies
 ```

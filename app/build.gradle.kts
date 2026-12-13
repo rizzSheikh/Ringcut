@@ -22,9 +22,10 @@ android {
 
     buildTypes {
         release {
+            // All packages: limiting R8 to some of them crashed the app on launch.
+            // Test a release build on a device after changing this or a dependency.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
