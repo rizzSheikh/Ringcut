@@ -59,7 +59,6 @@
     <string name="default_ringtone_name">%s ringtone</string>
     <string name="preview_failed">Couldn’t play this song.</string>
 
-    <string name="symbol_note" translatable="false">♫</string>
     <string name="symbol_error" translatable="false">!</string>
     <string name="symbol_done" translatable="false">✓</string>
     <string name="symbol_minus" translatable="false">−</string>

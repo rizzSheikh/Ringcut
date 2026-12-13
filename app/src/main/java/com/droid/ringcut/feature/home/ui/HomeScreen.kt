@@ -31,7 +31,8 @@ fun HomeScreen(error: HomeError?, onChooseSong: () -> Unit, modifier: Modifier =
         },
     ) {
         StatusMessage(
-            symbol = stringResource(if (error == null) R.string.symbol_note else R.string.symbol_error),
+            symbol = stringResource(R.string.symbol_error),
+            showLogo = error == null,
             title = stringResource(title),
             body = stringResource(body),
             isError = error != null,
