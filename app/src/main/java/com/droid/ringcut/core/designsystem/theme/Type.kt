@@ -1,4 +1,4 @@
-package com.droid.ringcut.ui.theme
+package com.droid.ringcut.core.designsystem.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
