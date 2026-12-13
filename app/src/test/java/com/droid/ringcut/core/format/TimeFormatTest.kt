@@ -16,4 +16,10 @@ class TimeFormatTest {
         assertEquals("3:45", formatLength(225_000))
         assertEquals("0:00", formatLength(999))
     }
+
+    @Test
+    fun formatSeconds_shows_tenths() {
+        assertEquals("30.0", formatSeconds(30_000))
+        assertEquals("1.5", formatSeconds(1_599))
+    }
 }

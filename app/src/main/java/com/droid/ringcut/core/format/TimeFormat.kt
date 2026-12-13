@@ -8,3 +8,6 @@ fun formatLength(ms: Long): String {
     val seconds = ms / 1000
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
+
+/** `30.0` */
+fun formatSeconds(ms: Long): String = "${ms / 1000}.${ms % 1000 / 100}"

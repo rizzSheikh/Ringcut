@@ -14,4 +14,36 @@
     <string name="empty_body">There is no audio to trim.\nPick a different song.</string>
     <string name="too_large_title">This file is too large</string>
     <string name="too_large_body">It is too big to open on this phone.\nPick a shorter song.</string>
+
+    <string name="trim_song">Trim song</string>
+    <string name="start">Start</string>
+    <string name="end">End</string>
+    <string name="start_earlier">Start earlier</string>
+    <string name="start_later">Start later</string>
+    <string name="end_earlier">End earlier</string>
+    <string name="end_later">End later</string>
+    <string name="start_handle">Start handle</string>
+    <string name="end_handle">End handle</string>
+    <string name="waveform">Waveform</string>
+    <string name="selected_length">Selected %1$s s · max 40 s</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="name">Name</string>
+    <string name="set_as_ringtone">Set as ringtone</string>
+    <string name="save">Save</string>
+    <string name="reading_song">Reading your song…</string>
+    <string name="saving_ringtone">Saving your ringtone…</string>
+    <string name="percent">%1$d%%</string>
+    <string name="cancel">Cancel</string>
+    <string name="permission_title">Allow ringtone change</string>
+    <string name="permission_body">Your ringtone is saved. To set it, turn on “Modify system settings” for this app on the next screen.</string>
+    <string name="not_now">Not now</string>
+    <string name="open_settings">Open settings</string>
+    <string name="save_failed_title">Couldn’t save ringtone</string>
+    <string name="save_failed_body">Nothing was saved and your song\nis unchanged. Please try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="back_to_trim">Back to trim</string>
+    <string name="storage_title">Storage access needed</string>
+    <string name="storage_body">To save a ringtone on this Android\nversion, allow access to storage.</string>
+    <string name="allow_access">Allow access</string>
 </resources>
