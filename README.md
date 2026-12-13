@@ -2,7 +2,13 @@
 
 Cut 1 to 40 seconds from a song on your phone and use it as your ringtone. Fully offline: no internet permission, accounts, ads or trackers. The original song is only ever read.
 
-**[Watch the demo video](docs/demo.mp4)** (48 s, no sound)
+## Screens
+
+| Pick a song | Trim and play | Save with progress | Trim from the icon |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/media/pick.gif" width="200" alt="Home screen, system file picker, then the song loading"> | <img src="docs/media/trim.gif" width="200" alt="Dragging the waveform handles, fine steps and playing the selection"> | <img src="docs/media/save.gif" width="200" alt="Progress bar while saving, then the Ringtone saved screen"> | <img src="docs/media/trim-music.gif" width="200" alt="Long-pressing the app icon, Trim music, and the pop-up over the home screen"> |
+
+[Full demo video](docs/demo.mp4) (no sound)
 
 ## What it does
 
