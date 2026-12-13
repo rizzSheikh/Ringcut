@@ -2,6 +2,12 @@
 
 Cut 1 to 40 seconds from a song on your phone and use it as your ringtone. Fully offline: no internet permission, accounts, ads or trackers. The original song is only ever read.
 
+## Download
+
+**[RingCut 1.0.0 (APK)](https://github.com/rizzSheikh/Ringcut/releases/download/v1.0.0/RingCut-1.0.0.apk)**
+
+Android 7.0 or newer. Open the file on your phone and allow installs from that source when asked.
+
 ## Screens
 
 | Pick a song | Trim and play | Save with progress |
@@ -30,5 +36,5 @@ export JAVA_HOME=/snap/android-studio/current/jbr
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ./gradlew connectedDebugAndroidTest   # needs a device; changes the ringtone briefly, then restores it
-./gradlew assembleRelease             # unsigned; test it on a device after changing dependencies
+./gradlew assembleRelease             # signed if keystore.properties exists; test it on a device after changing dependencies
 ```
