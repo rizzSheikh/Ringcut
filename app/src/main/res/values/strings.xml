@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">RingCut</string>
+    <string name="back">Back</string>
+
+    <string name="home_title">Make your own ringtone</string>
+    <string name="home_body">Pick a song and keep up to 40 seconds.\nEverything stays on your phone.</string>
+    <string name="choose_song">Choose a song</string>
+    <string name="choose_another_song">Choose another song</string>
+    <string name="cant_open_title">Can’t open this file</string>
+    <string name="cant_open_body">It may be damaged, protected or\nin a format that isn’t supported.</string>
+    <string name="too_short_title">This song is shorter than 1 second.</string>
+    <string name="too_short_body">Pick a longer song.</string>
+    <string name="empty_title">This file is empty</string>
+    <string name="empty_body">There is no audio to trim.\nPick a different song.</string>
+    <string name="too_large_title">This file is too large</string>
+    <string name="too_large_body">It is too big to open on this phone.\nPick a shorter song.</string>
 </resources>

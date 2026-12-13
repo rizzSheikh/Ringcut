@@ -6,8 +6,8 @@ Cut up to 40 seconds from a song on your phone and use it as your ringtone. Full
 
 In development.
 
-- Works: project structure, Koin, navigation, theme.
-- Not built yet: screens, audio loading, cutting, saving.
+- Works: home screen with the file picker (picking does not open the editor yet).
+- Not built yet: editor, result, audio loading, cutting, saving.
 
 ## Build and test
 
