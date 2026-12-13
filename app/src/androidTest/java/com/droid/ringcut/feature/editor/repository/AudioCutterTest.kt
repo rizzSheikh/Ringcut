@@ -72,6 +72,14 @@ class AudioCutterTest {
         }
     }
 
+    @Test
+    fun progress_moves_while_cutting() {
+        val seen = mutableListOf<Int>()
+        runBlocking { cutter.cut(Uri.fromFile(wav(dir, 60.0)).toString(), 0, 39_000, out) { seen += it } }
+        assertTrue("$seen", seen.count { it in 5..95 } >= 3)
+        assertEquals("$seen", seen.sorted(), seen)
+    }
+
     // Lengths alone cannot show that the cut starts where the waveform says it does.
     @Test
     fun cut_starts_at_the_selected_time_in_a_vbr_mp3() {
