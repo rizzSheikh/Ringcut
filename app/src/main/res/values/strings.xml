@@ -46,4 +46,14 @@
     <string name="storage_title">Storage access needed</string>
     <string name="storage_body">To save a ringtone on this Android\nversion, allow access to storage.</string>
     <string name="allow_access">Allow access</string>
+
+    <string name="done">Done</string>
+    <string name="ringtone_set">Ringtone set</string>
+    <string name="ringtone_set_body">%1$s · %2$s s\nSaved in Ringtones/</string>
+    <string name="not_set">Saved, not set yet</string>
+    <string name="not_set_body">%1$s is in Ringtones/.\nYou can pick it in Sound settings.</string>
+    <string name="ringtone_saved">Ringtone saved</string>
+    <string name="ringtone_saved_body">%1$s · %2$s s\nSaved in Ringtones/ · not set as ringtone</string>
+    <string name="open_sound_settings">Open Sound settings</string>
+    <string name="make_another">Make another</string>
 </resources>
