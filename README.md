@@ -2,6 +2,8 @@
 
 Cut 1 to 40 seconds from a song on your phone and use it as your ringtone. Fully offline: no internet permission, accounts, ads or trackers. The original song is only ever read.
 
+**[Watch the demo video](docs/demo.mp4)** (48 s, no sound)
+
 ## What it does
 
 - Pick a song with the system file picker.
